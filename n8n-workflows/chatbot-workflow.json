@@ -1,0 +1,140 @@
+{
+  "name": "SubspaceMoney Chatbot",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "chatbot",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [240, 300],
+      "webhookId": "chatbot-webhook"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract message and chat_id from webhook body\nconst { message, chat_id } = $input.all()[0].json;\n\n// Validate input\nif (!message || !chat_id) {\n  throw new Error('Missing required fields: message and chat_id');\n}\n\n// Return validated data\nreturn {\n  message: message.trim(),\n  chat_id: chat_id,\n  timestamp: new Date().toISOString()\n};"
+      },
+      "id": "validate-input",
+      "name": "Validate Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Simple chatbot logic\nconst message = $input.all()[0].json.message.toLowerCase();\n\nlet response = '';\n\nif (message.includes('hello') || message.includes('hi')) {\n  response = 'Hello! Welcome to SubspaceMoney. How can I help you today?'; \n} else if (message.includes('help')) {\n  response = 'I can help you with:\n- Account information\n- Transaction history\n- Support requests\n- General queries\n\nWhat would you like to know?'; \n} else if (message.includes('account')) {\n  response = 'Your account is currently active and secure. Is there something specific about your account you\'d like to know?'; \n} else if (message.includes('transaction')) {\n  response = 'I can help you with transaction information. Please specify what type of transaction details you need.'; \n} else if (message.includes('support')) {\n  response = 'For support, you can:\n1. Check our FAQ section\n2. Contact our support team\n3. Submit a ticket\n\nHow can I assist you further?'; \n} else {\n  response = 'I understand you said: \"' + message + '\". Could you please rephrase or ask something more specific? I\'m here to help!'; \n}\n\nreturn {\n  response: response,\n  chat_id: $input.all()[0].json.chat_id,\n  timestamp: new Date().toISOString()\n};"
+      },
+      "id": "chatbot-logic",
+      "name": "Chatbot Logic",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.NHOST_GRAPHQL_URL || 'https://bisvcatrrmemfwvskwkf.ap-south-1.nhost.run/v1/graphql' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-hasura-admin-secret",
+              "value": "={{ $env.NHOST_ADMIN_SECRET || 'your-admin-secret' }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "query",
+              "value": "mutation InsertBotMessage($chat_id: uuid!, $content: String!) { insert_messages_one(object: { chat_id: $chat_id, content: $content, sender: \"bot\" }) { id content sender created_at } }"
+            },
+            {
+              "name": "variables",
+              "value": "={{ JSON.stringify({ chat_id: $input.all()[0].json.chat_id, content: $input.all()[0].json.response }) }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "save-bot-message",
+      "name": "Save Bot Message",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [900, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { success: true, message: 'Message processed successfully', bot_response: $input.all()[0].json.response, chat_id: $input.all()[0].json.chat_id } }}",
+        "options": {}
+      },
+      "id": "webhook-response",
+      "name": "Webhook Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1120, 300]
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Validate Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Input": {
+      "main": [
+        [
+          {
+            "node": "Chatbot Logic",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chatbot Logic": {
+      "main": [
+        [
+          {
+            "node": "Save Bot Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Bot Message": {
+      "main": [
+        [
+          {
+            "node": "Webhook Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1"
+}
+
